@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:rive/rive.dart';
-import 'dart:async'; //Importa el timer
+import 'dart:async';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -10,50 +10,111 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
+
+  // 1.1 FocusNodes: detectan cuándo el usuario entra/sale de cada campo
+  final _emailFocusNode    = FocusNode();
+  final _passwordFocusNode = FocusNode();
+
+  // 2.1 Controla el recorrido de la mirada del oso (rango 0–100)
+  SMINumber? _numLook;
+
+  // 3.1 Timer para detener la mirada al dejar de escribir
+  Timer? _typingDebounce;
+
+  // 4.1 Controllers para leer y manipular el texto de cada campo
+  final _emailCtrl    = TextEditingController();
+  final _passwordCtrl = TextEditingController();
+
+  // 4.2 Mensajes de error que se muestran en la UI
+  String? _emailError;
+  String? _passwordError;
+
+  // Controla si la contraseña se muestra o se oculta
   bool _obscureText = true;
 
+  // Controladores de la máquina de estados de Rive
   StateMachineController? _controller;
-  SMIBool? _isChecking;
-  SMIBool? _isHandsUp;
+  SMIBool?    _isChecking;
+  SMIBool?    _isHandsUp;
   SMITrigger? _trigSuccess;
   SMITrigger? _trigFail;
 
-  //2.1 Variable para el recorrido de la mirada
-  SMINumber? _numLook;
 
-  // 1.1-Crear variables para FocusNode
-  final _emailFocusNode = FocusNode();
-  final _passwordFocusNode = FocusNode();
+  // ── Validadores ──────────────────────────────────────────────────
 
-  //Timer para detener mirada al dejar de escribir
-  Timer? _typingDebounce;
+  // 4.3 Verifican si el email y password tienen el formato correcto
+  bool isValidEmail(String email) {
+    final re = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
+    return re.hasMatch(email);
+  }
 
-  // 1.2-Listeners (chismosos) 
-  @override 
+  bool isValidPassword(String pass) {
+    // Mínimo 8 caracteres, una mayúscula, una minúscula, un dígito y un especial
+    final re = RegExp(r'^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$');
+    return re.hasMatch(pass);
+  }
+
+
+  // ── Acción del botón Login ───────────────────────────────────────
+
+  void _onLogin() {
+    final email = _emailCtrl.text.trim();
+    final pass  = _passwordCtrl.text;
+
+    // Calcula los errores en variables locales primero
+    final eError = isValidEmail(email)   ? null : 'Email inválido';
+    final pError = isValidPassword(pass) ? null
+        : 'Mínimo 8 caracteres, 1 mayúscula, 1 minúscula, 1 número y 1 carácter especial';
+
+    // 4.5 Actualiza la UI con los errores
+    setState(() {
+      _emailError    = eError;
+      _passwordError = pError;
+    });
+
+    // 4.6 Cierra el teclado y deja al oso en posición neutral
+    FocusScope.of(context).unfocus();
+    _typingDebounce?.cancel();
+    _isChecking?.change(false);
+    _isHandsUp?.change(false);
+    _numLook?.value = 50.0;
+
+    // 4.7 Usa variables locales para disparar el trigger correcto
+    if (eError == null && pError == null) {
+      _trigSuccess?.fire();
+    } else {
+      _trigFail?.fire();
+    }
+  }
+
+
+  // ── initState ────────────────────────────────────────────────────
+
+  // 1.2 Listeners: reaccionan cuando el foco cambia entre campos
+  @override
   void initState() {
     super.initState();
 
     _emailFocusNode.addListener(() {
       if (_emailFocusNode.hasFocus) {
-        // Verifica que no sea nulo antes de llamar a change
         _isHandsUp?.change(false);
-        _isChecking?.change(true);
+        _isChecking?.change(true);   // el oso empieza a mirar
       } else {
-        // Si el campo de email pierde el foco, puedes resetear los estados
         _isChecking?.change(false);
-        //Mirada neutral
-        _numLook?.value = 50.0;
+        _numLook?.value = 50.0;      // mirada neutral al salir del campo
       }
     });
 
     _passwordFocusNode.addListener(() {
       if (_passwordFocusNode.hasFocus) {
         _isChecking?.change(false);
-        // Manos arriba cuando el campo de contraseña tiene el foco
-        _isHandsUp?.change(true);
+        _isHandsUp?.change(true);    // el oso se tapa los ojos
       }
     });
   }
+
+
+  // ── Build ────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
@@ -65,6 +126,8 @@ class _LoginScreenState extends State<LoginScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 20),
           child: Column(
             children: [
+
+              // Animación Rive del oso
               SizedBox(
                 width: size.width,
                 height: 200,
@@ -72,65 +135,49 @@ class _LoginScreenState extends State<LoginScreen> {
                   'assets/animated_login_bear.riv',
                   stateMachines: const ['Login Machine'],
                   onInit: (artboard) {
-                    final controller =
-                        StateMachineController.fromArtboard(
-                      artboard,
-                      'Login Machine',
+                    final controller = StateMachineController.fromArtboard(
+                      artboard, 'Login Machine',
                     );
-
                     if (controller == null) return;
 
                     artboard.addController(controller);
-
-                    _controller = controller;
-                    _isChecking =
-                        controller.findSMI('isChecking') as SMIBool?;
-                    _isHandsUp =
-                        controller.findSMI('isHandsUp') as SMIBool?;
-                    _trigSuccess =
-                        controller.findSMI('trigSuccess') as SMITrigger?;
-                    _trigFail =
-                        controller.findSMI('trigFail') as SMITrigger?;
-                        
-                    _numLook = _controller!.findSMI('numLook') as SMINumber?;    
+                    _controller  = controller;
+                    _isChecking  = controller.findSMI('isChecking')  as SMIBool?;
+                    _isHandsUp   = controller.findSMI('isHandsUp')   as SMIBool?;
+                    _trigSuccess = controller.findSMI('trigSuccess')  as SMITrigger?;
+                    _trigFail    = controller.findSMI('trigFail')     as SMITrigger?;
+                    _numLook     = controller.findSMI('numLook')      as SMINumber?;
                   },
                 ),
               ),
 
               const SizedBox(height: 20),
 
-              // EMAIL
+              // 1.3 Campo de email con su FocusNode asignado
               TextField(
-                // 1.3 Asignar FocusNode al TextField
+                controller: _emailCtrl,
                 focusNode: _emailFocusNode,
                 onChanged: (value) {
                   if (value.isNotEmpty) {
                     _isHandsUp?.change(false);
                     _isChecking?.change(true);
-                    //2.4 Implementar numLook
-                    // Ajustes de limites de 0 a 100
-                    //80 como medida de calibracion
-                    final look = (value.length/80.0*100.0)
-                        .clamp(0.0, 100.0); //Clamp es el rango (abrazedra)
+
+                    // 2.4 Mueve los ojos según la longitud del texto (0–100)
+                    final look = (value.length / 80.0 * 100.0).clamp(0.0, 100.0);
                     _numLook?.value = look;
 
-                    //3.3 Debounce; si vuelve a teclear reinicia el contador
-                    _typingDebounce?.cancel(); //Cancela el timer anterior
-                    //Crear un nuevo timer
-                    _typingDebounce = Timer(const Duration(seconds: 3), 
-                    () {
-                    if (!mounted) return;
-
-                    _isChecking?.change(false);
-                    }
-                    );
-                    //Mirada neutra
-                    //_isChecking?.change(false);
+                    // 3.3 Debounce: reinicia el timer cada vez que el usuario escribe
+                    _typingDebounce?.cancel();
+                    _typingDebounce = Timer(const Duration(seconds: 3), () {
+                      if (!mounted) return;
+                      _isChecking?.change(false);
+                    });
                   } else {
                     _isChecking?.change(false);
                   }
                 },
                 decoration: InputDecoration(
+                  errorText: _emailError,
                   hintText: 'Email',
                   prefixIcon: const Icon(Icons.email),
                   border: OutlineInputBorder(
@@ -141,9 +188,9 @@ class _LoginScreenState extends State<LoginScreen> {
 
               const SizedBox(height: 15),
 
-              // PASSWORD
+              // 1.3 Campo de password con su FocusNode asignado
               TextField(
-                // 1.3 Asignar FocusNode al TextField
+                controller: _passwordCtrl,
                 focusNode: _passwordFocusNode,
                 obscureText: _obscureText,
                 onChanged: (value) {
@@ -151,18 +198,15 @@ class _LoginScreenState extends State<LoginScreen> {
                   _isHandsUp?.change(true);
                 },
                 decoration: InputDecoration(
+                  errorText: _passwordError,
                   hintText: 'Password',
                   prefixIcon: const Icon(Icons.lock),
                   suffixIcon: IconButton(
                     icon: Icon(
-                      _obscureText
-                          ? Icons.visibility
-                          : Icons.visibility_off,
+                      _obscureText ? Icons.visibility : Icons.visibility_off,
                     ),
                     onPressed: () {
-                      setState(() {
-                        _obscureText = !_obscureText;
-                      });
+                      setState(() => _obscureText = !_obscureText);
                     },
                   ),
                   border: OutlineInputBorder(
@@ -171,35 +215,71 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ),
 
+              const SizedBox(height: 10),
+
+              // Enlace de "¿olvidaste tu contraseña?"
+              SizedBox(
+                width: size.width,
+                child: const Text(
+                  'Forgot Password?',
+                  textAlign: TextAlign.right,
+                  style: TextStyle(decoration: TextDecoration.underline),
+                ),
+              ),
+
               const SizedBox(height: 20),
 
-              ElevatedButton(
-                onPressed: () {
-                  // Simulación simple
-                  if (_isChecking != null) {
-                    _isChecking!.change(false);
-                  }
-
-                  if (_isHandsUp != null) {
-                    _isHandsUp!.change(false);
-                  }
-
-                  // Aquí puedes validar login
-                  _trigSuccess?.fire();
-                  // Si quieres probar error usa:
-                  // _trigFail?.fire();
-                },
-                child: const Text("Login"),
+              // Botón principal de Login
+              MaterialButton(
+                minWidth: size.width,
+                height: 50,
+                color: Colors.red,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                onPressed: _onLogin,
+                child: const Text(
+                  'Login',
+                  style: TextStyle(color: Colors.white),
+                ),
               ),
+
+              const SizedBox(height: 20),
+
+              // Enlace para ir al registro
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Text("Don't have an account?"),
+                  TextButton(
+                    onPressed: () {},
+                    child: const Text(
+                      'Register',
+                      style: TextStyle(
+                        color: Colors.red,
+                        decoration: TextDecoration.underline,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+
             ],
           ),
         ),
       ),
     );
   }
-  // 1.4 Libera memoria/recursos al salir de la pantalla
+
+
+  // ── Dispose ──────────────────────────────────────────────────────
+
+  // 1.4 Libera memoria y recursos al salir de la pantalla
   @override
   void dispose() {
+    _emailCtrl.dispose();
+    _passwordCtrl.dispose();
     _emailFocusNode.dispose();
     _passwordFocusNode.dispose();
     _typingDebounce?.cancel();
